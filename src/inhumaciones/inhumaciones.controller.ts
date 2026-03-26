@@ -73,7 +73,7 @@ export class InhumacionesController {
           responsable_inhumacion: 'Pedro Ruiz',
           observaciones: 'Familiares presentes',
           codigo_inhumacion: 'INH-2024-002',
-          estado: 'Realizado',
+          estado: 'Realizada',
         },
       },
       ejemplo3: {

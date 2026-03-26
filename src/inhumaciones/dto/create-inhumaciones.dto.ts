@@ -96,9 +96,18 @@ export class CreateInhumacionDto {
   })
   paymentStatus?: 'pending' | 'paid';
 
+  @ApiProperty({
+    description: 'Estado de la inhumación (Pendiente, Realizada, Cancelada)',
+    enum: ['Pendiente', 'Realizada', 'Cancelada'],
+    example: 'Pendiente',
+    required: true,
+  })
   @IsString()
   @IsNotEmpty()
-  estado: string;
+  @IsEnum(['Pendiente', 'Realizada', 'Cancelada'], {
+    message: 'El estado debe ser: Pendiente, Realizada o Cancelada',
+  })
+  estado: 'Pendiente' | 'Realizada' | 'Cancelada';
 
   @ApiProperty({
     description: 'ID de los requisitos de inhumación asociados',

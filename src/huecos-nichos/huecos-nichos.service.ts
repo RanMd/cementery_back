@@ -10,6 +10,7 @@ import { HuecosNicho } from './entities/huecos-nicho.entity';
 import { Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Nicho } from 'src/nicho/entities/nicho.entity';
+import { Persona } from 'src/personas/entities/persona.entity';
 import { TipoNicho, puedeAgregarHuecos, obtenerMensajeErrorHuecos } from 'src/nicho/enum/tipoNicho.enum';
 
 @Injectable()
@@ -19,6 +20,8 @@ export class HuecosNichosService {
     private readonly huecoRepository: Repository<HuecosNicho>,
     @InjectRepository(Nicho)
     private readonly nichoRepository: Repository<Nicho>,
+    @InjectRepository(Persona)
+    private readonly personaRepository: Repository<Persona>,
   ) {}
 
   /**
@@ -407,11 +410,81 @@ export class HuecosNichosService {
       });
       if (!hueco || !hueco.ruta_archivo_ampliacion) {
         return null;
+      console.log("hola");
+
       }
       return hueco.ruta_archivo_ampliacion;
     } catch (error) {
       throw new InternalServerErrorException(
         'Error al obtener la ruta del archivo: ' + (error.message || error),
+      );
+    }
+  }
+
+  /**
+   * Actualiza el estado del hueco según el estado de la inhumación
+   * Si el estado es "Pendiente": marca el hueco como Programada y asigna fallecido
+   * Si el estado es "Realizado/Realizada": marca el hueco como Ocupado y asigna fallecido
+   */
+  async actualizarEstadoPorinhumacion(
+    id_hueco: string,
+    estadoInhumacion: string,
+    id_fallecido?: string,
+  ): Promise<HuecosNicho> {
+    try {
+      const hueco = await this.huecoRepository.findOne({
+        where: { id_detalle_hueco: id_hueco },
+      });
+
+      if (!hueco) {
+        throw new NotFoundException(
+          `Hueco con ID ${id_hueco} no encontrado`,
+        );
+      }
+
+      // Mapear estado de inhumación a estado de hueco
+      if (estadoInhumacion === 'Pendiente') {
+        // Inhumación programada para el futuro
+        hueco.estado = 'Programada';
+        console.log(
+          `[HUECOS] Hueco marcado como Programada (inhumación programada)`,
+        );
+      } else if (
+        estadoInhumacion === 'Realizado' ||
+        estadoInhumacion === 'Realizada'
+      ) {
+        // Inhumación ya realizada
+        hueco.estado = 'Ocupado';
+        console.log(
+          `[HUECOS] Hueco marcado como Ocupado (inhumación realizada)`,
+        );
+      }
+
+      // ✅ SIEMPRE asignar fallecido si viene informado
+      if (id_fallecido) {
+        // Cargar la persona desde la base de datos
+        const persona = await this.personaRepository.findOne({
+          where: { id_persona: id_fallecido },
+        });
+
+        if (!persona) {
+          throw new NotFoundException(
+            `Persona con ID ${id_fallecido} no encontrada`,
+          );
+        }
+
+        hueco.id_fallecido = persona;
+        console.log(
+          `[HUECOS] Asignando fallecido al hueco (ID: ${id_fallecido})`,
+        );
+      }
+
+      return await this.huecoRepository.save(hueco);
+    } catch (error) {
+      if (error instanceof NotFoundException) throw error;
+      throw new InternalServerErrorException(
+        'Error al actualizar el estado del hueco por inhumación: ' +
+          (error.message || error),
       );
     }
   }

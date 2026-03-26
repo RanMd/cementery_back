@@ -78,7 +78,9 @@ export class Inhumacion {
 
   @BeforeInsert()
   estadoDefault() {
-    if (!this.estado) {
+    // Solo establecer estado "Pendiente" si NO fue especificado
+    // Si ya tiene un estado (ej: "Realizada"), respetarlo
+    if (!this.estado || this.estado === '' || this.estado === null) {
       this.estado = 'Pendiente';
     }
   }

@@ -165,6 +165,26 @@ export class RequisitosInhumacionService {
 
       const nomSolicitante = solicitante.nombres + ' ' + solicitante.apellidos;
 
+      // ✅ LÓGICA CRÍTICA: Determinar el estado basado en fecha y hora
+      const fechaInhumacion = new Date(savedEntity.fechaInhumacion);
+      const [horaNum, minutoNum] = savedEntity.horaInhumacion.split(':').map(Number);
+      fechaInhumacion.setHours(horaNum, minutoNum, 0, 0);
+
+      const ahora = new Date();
+
+      let estadoDeterminado: string;
+      if (fechaInhumacion < ahora) {
+        // La inhumación ya ocurrió
+        estadoDeterminado = 'Realizada';
+      } else {
+        // La inhumación aún no ocurre
+        estadoDeterminado = 'Pendiente';
+      }
+
+      console.log(
+        `[REQUISITO INHUMACION] Determinando estado: fecha_inhumacion=${fechaInhumacion.toISOString()}, ahora=${ahora.toISOString()}, estado="${estadoDeterminado}"`,
+      );
+
       // Crear la inhumación asociada
       const inhumacion = this.inhumacionRepo.create({
         id_nicho: huecoNicho.id_nicho,
@@ -174,23 +194,38 @@ export class RequisitosInhumacionService {
         solicitante: nomSolicitante,
         responsable_inhumacion: savedEntity.pantoneroACargo,
         observaciones: savedEntity.observacionSolicitante,
-        estado: allRequiredTrue ? 'Realizada' : 'Pendiente',
+        estado: estadoDeterminado,
         codigo_inhumacion: codigo_inhumacion,
         id_requisitos_inhumacion: savedEntity,
       });
 
-      // Si cumple todos los requisitos, marcar hueco como ocupado y asignar fallecido
-      if (allRequiredTrue) {
-        const hueco = await this.huecosNichoRepo.findOne({
-          where: { id_detalle_hueco: huecoNicho.id_detalle_hueco },
-        });
-        if (!hueco) {
-          throw new NotFoundException('Hueco de nicho no encontrado');
-        }
-        hueco.estado = 'Ocupado';
-        hueco.id_fallecido = savedEntity.id_fallecido;
-        await this.huecosNichoRepo.save(hueco);
+      // ✅ CAMBIO CRÍTICO: SIEMPRE marcar hueco según el estado de inhumación
+      // Pendiente → Programada
+      // Realizada → Ocupado
+      const hueco = await this.huecosNichoRepo.findOne({
+        where: { id_detalle_hueco: huecoNicho.id_detalle_hueco },
+      });
+      if (!hueco) {
+        throw new NotFoundException('Hueco de nicho no encontrado');
       }
+
+      // Determinar el estado del hueco basado en la inhumación
+      let estadoHueco: string = 'Disponible'; // Valor por defecto
+      if (estadoDeterminado === 'Pendiente') {
+        estadoHueco = 'Programada';
+      } else if (estadoDeterminado === 'Realizada') {
+        estadoHueco = 'Ocupado';
+      }
+
+      hueco.estado = estadoHueco;
+
+      // ✅ SIEMPRE asignar fallecido al hueco desde el inicio
+      hueco.id_fallecido = savedEntity.id_fallecido;
+      console.log(
+        `[REQUISITO INHUMACION] Hueco marcado como "${estadoHueco}" - Asignando fallecido (ID: ${savedEntity.id_fallecido.id_persona})`,
+      );
+
+      await this.huecosNichoRepo.save(hueco);
 
       // Marcar persona como fallecida y guardar fecha de inhumación
       personaFallecido.fecha_inhumacion = savedEntity.fechaInhumacion;
@@ -312,44 +347,66 @@ export class RequisitosInhumacionService {
       const updatedRequisito = this.repo.merge(requisito, dto);
       const savedEntity = await this.repo.save(updatedRequisito);
 
-      // Verifica todos los booleanos requeridos (excepto autorizacionDeMovilizacionDelCadaver)
-      const allRequiredTrue =
-        savedEntity.copiaCedula === true &&
-        savedEntity.copiaCertificadoDefuncion === true &&
-        savedEntity.informeEstadisticoINEC === true &&
-        savedEntity.pagoTasaInhumacion === true &&
-        savedEntity.copiaTituloPropiedadNicho === true &&
-        savedEntity.OficioDeSolicitud === true;
-
       let savedHuecoNicho: HuecosNicho | null = null;
       const personaFallecido = savedEntity.id_fallecido;
 
       // Actualiza el estado de la inhumación asociada si existe
       if (savedEntity.inhumacion) {
-        savedEntity.inhumacion.estado = allRequiredTrue
-          ? 'Realizada'
-          : 'Pendiente';
+        // ✅ LÓGICA CRÍTICA: Recalcular el estado basado en fecha y hora
+        const fechaInhumacion = new Date(savedEntity.fechaInhumacion);
+        const [horaNum, minutoNum] = savedEntity.horaInhumacion.split(':').map(Number);
+        fechaInhumacion.setHours(horaNum, minutoNum, 0, 0);
+
+        const ahora = new Date();
+
+        let estadoDeterminado: string;
+        if (fechaInhumacion < ahora) {
+          // La inhumación ya ocurrió
+          estadoDeterminado = 'Realizada';
+        } else {
+          // La inhumación aún no ocurre
+          estadoDeterminado = 'Pendiente';
+        }
+
+        console.log(
+          `[REQUISITO UPDATE] Recalculando estado: fecha_inhumacion=${fechaInhumacion.toISOString()}, ahora=${ahora.toISOString()}, estado="${estadoDeterminado}"`,
+        );
+
+        savedEntity.inhumacion.estado = estadoDeterminado;
         await this.inhumacionRepo.save(savedEntity.inhumacion);
 
         // Actualiza datos del fallecido
-        personaFallecido.fecha_defuncion = savedEntity.fechaInhumacion;
+        personaFallecido.fecha_inhumacion = savedEntity.fechaInhumacion;
         personaFallecido.fallecido = true;
         await this.personaRepo.save(personaFallecido);
 
-        // Si cumple todos los requisitos, marcar hueco como ocupado y asignar fallecido
-        if (allRequiredTrue) {
-          const huecoNicho = await this.huecosNichoRepo.findOne({
-            where: {
-              id_detalle_hueco: savedEntity.id_hueco_nicho.id_detalle_hueco,
-            },
-          });
-          if (!huecoNicho) {
-            throw new NotFoundException('Hueco de nicho no encontrado');
-          }
-          huecoNicho.estado = 'Ocupado';
-          huecoNicho.id_fallecido = savedEntity.id_fallecido;
-          savedHuecoNicho = await this.huecosNichoRepo.save(huecoNicho);
+        // ✅ CAMBIO CRÍTICO: SIEMPRE marcar hueco como ocupado
+        const huecoNicho = await this.huecosNichoRepo.findOne({
+          where: {
+            id_detalle_hueco: savedEntity.id_hueco_nicho.id_detalle_hueco,
+          },
+        });
+        if (!huecoNicho) {
+          throw new NotFoundException('Hueco de nicho no encontrado');
         }
+
+        // Determinar el estado del hueco basado en la inhumación
+        let estadoHueco: string = 'Disponible'; // Valor por defecto
+        if (estadoDeterminado === 'Pendiente') {
+          estadoHueco = 'Programada';
+        } else if (estadoDeterminado === 'Realizada') {
+          estadoHueco = 'Ocupado';
+        }
+
+        huecoNicho.estado = estadoHueco;
+
+        // ✅ SIEMPRE asignar fallecido al hueco
+        huecoNicho.id_fallecido = savedEntity.id_fallecido;
+        console.log(
+          `[REQUISITO UPDATE] Hueco marcado como "${estadoHueco}" - Asignando fallecido (ID: ${savedEntity.id_fallecido.id_persona})`,
+        );
+
+        savedHuecoNicho = await this.huecosNichoRepo.save(huecoNicho);
       }
 
       // Mapeo explícito de la respuesta

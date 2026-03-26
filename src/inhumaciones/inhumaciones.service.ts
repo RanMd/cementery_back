@@ -12,6 +12,7 @@ import { Inhumacion } from './entities/inhumacion.entity';
 import { UpdateInhumacionDto } from './dto/update-inhumacione.dto';
 import { HuecosNicho } from 'src/huecos-nichos/entities/huecos-nicho.entity';
 import { Persona } from 'src/personas/entities/persona.entity';
+import { HuecosNichosService } from 'src/huecos-nichos/huecos-nichos.service';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -25,6 +26,7 @@ export class InhumacionesService {
     private readonly personaRepo: Repository<Persona>,
     @InjectRepository(Nicho)
     private readonly nichoRepository: Repository<Nicho>,
+    private readonly huecosNichosService: HuecosNichosService,
   ) {}
 
   /**
@@ -119,41 +121,67 @@ export class InhumacionesService {
       // Crear la entidad de inhumación
       const inhumacion = this.repo.create(CreateInhumacionDto);
 
+      // ✅ LÓGICA CRÍTICA: Determinar el estado basado en fecha y hora
+      // Si la fecha+hora de inhumación ya pasó, debe ser "Realizada"
+      // Si todavía no ha pasado, debe ser "Pendiente"
+      const fechaInhumacion = new Date(CreateInhumacionDto.fecha_inhumacion);
+      const [horaNum, minutoNum] = CreateInhumacionDto.hora_inhumacion.split(':').map(Number);
+      fechaInhumacion.setHours(horaNum, minutoNum, 0, 0);
+
+      const ahora = new Date();
+
+      if (fechaInhumacion < ahora) {
+        // La inhumación ya ocurrió
+        inhumacion.estado = 'Realizada';
+      } else {
+        // La inhumación aún no ocurre
+        inhumacion.estado = 'Pendiente';
+      }
+
+      // Log para debugging
+      console.log(
+        `[INHUMACION] Determinando estado: fecha_inhumacion=${fechaInhumacion.toISOString()}, ahora=${ahora.toISOString()}, estado="${inhumacion.estado}"`,
+      );
+      console.log(
+        `[INHUMACION] Creando inhumación con estado: "${inhumacion.estado}" para el fallecido ${CreateInhumacionDto.id_fallecido}`,
+      );
+
       // Guardar la inhumación
       const saveInhumacion = await this.repo.save(inhumacion);
 
-      // Si la inhumación fue realizada, actualizar datos del fallecido y hueco
-      if (saveInhumacion.estado == 'Realizado') {
+      console.log(
+        `[INHUMACION] Inhumación guardada con estado: "${saveInhumacion.estado}" (ID: ${saveInhumacion.id_inhumacion})`,
+      );
+
+      // ✅ SIEMPRE actualizar el estado del hueco cuando hay una inhumación registrada
+      // Pendiente → hueco Programada
+      // Realizada → hueco Ocupado
+      const savedHuecoNicho = await this.huecosNichosService.actualizarEstadoPorinhumacion(
+        huecoAsignado.id_detalle_hueco,
+        saveInhumacion.estado,
+        saveInhumacion.id_fallecido?.id_persona,
+      );
+
+      console.log(
+        `[INHUMACION] Hueco actualizado a estado: "${savedHuecoNicho.estado}" (ID: ${savedHuecoNicho.id_detalle_hueco})`,
+      );
+
+      // Si la inhumación fue realizada, actualizar datos del fallecido
+      if (saveInhumacion.estado === 'Realizada') {
         personaFallecido.fecha_inhumacion = new Date(
           CreateInhumacionDto.fecha_inhumacion,
         );
-        personaFallecido.fallecido = true; // <-- Actualiza el estado a fallecido
+        personaFallecido.fallecido = true;
         await this.personaRepo.save(personaFallecido);
+        console.log(
+          `[INHUMACION] Persona marcada como fallecido (ID: ${personaFallecido.id_persona})`,
+        );
       }
-      if (saveInhumacion.estado === 'Realizado') {
-        // Marcar hueco como ocupado y asignar fallecido
-        const huecoNichoActualizado = this.huecosNichoRepo.merge(
-          huecoAsignado,
-          {
-            estado: 'Ocupado',
-            id_fallecido: saveInhumacion.id_fallecido,
-          },
-        );
-        const savedHuecoNicho = await this.huecosNichoRepo.save(
-          huecoNichoActualizado,
-        );
 
-        // Mapeo explícito de la respuesta
-        return {
-          ...saveInhumacion,
-          huecoNicho: savedHuecoNicho,
-          fallecido: personaFallecido,
-          nicho: nicho,
-        };
-      }
-      // Si no fue realizada, solo retorna la inhumación y fallecido
+      // Mapeo explícito de la respuesta
       return {
         ...saveInhumacion,
+        huecoNicho: savedHuecoNicho,
         fallecido: personaFallecido,
         nicho: nicho,
       };
@@ -234,9 +262,37 @@ export class InhumacionesService {
       }
 
       this.repo.merge(inhumacion, updateInhumacionDto);
+
+      // ✅ LÓGICA CRÍTICA: Recalcular el estado basado en fecha y hora
+      // Si información de fecha/hora fue actualizada, recalcular el estado automáticamente
+      const fechaInhumacion = new Date(inhumacion.fecha_inhumacion);
+      const [horaNum, minutoNum] = inhumacion.hora_inhumacion.split(':').map(Number);
+      fechaInhumacion.setHours(horaNum, minutoNum, 0, 0);
+
+      const ahora = new Date();
+
+      let estadoRecalculado: string;
+      if (fechaInhumacion < ahora) {
+        // La inhumación ya ocurrió
+        estadoRecalculado = 'Realizada';
+      } else {
+        // La inhumación aún no ocurre
+        estadoRecalculado = 'Pendiente';
+      }
+
+      console.log(
+        `[INHUMACION UPDATE] Recalculando estado: fecha_inhumacion=${fechaInhumacion.toISOString()}, ahora=${ahora.toISOString()}, estado anterior="${inhumacion.estado}" -> nuevo estado="${estadoRecalculado}"`,
+      );
+
+      // Actualizar el estado con el valor recalculado
+      inhumacion.estado = estadoRecalculado;
+
       const saveInhumacion = await this.repo.save(inhumacion);
 
-      if (saveInhumacion.estado === 'Realizado') {
+      if (
+        saveInhumacion.estado === 'Pendiente' ||
+        saveInhumacion.estado === 'Realizada'
+      ) {
         let savedHuecoNicho: HuecosNicho | null = null;
 
         // Si tiene requisito y hueco asociado, actualiza ese hueco
@@ -247,47 +303,50 @@ export class InhumacionesService {
           const idHueco =
             saveInhumacion.id_requisitos_inhumacion.id_hueco_nicho
               .id_detalle_hueco;
-          const huecoNicho = await this.huecosNichoRepo
-            .createQueryBuilder('hueco')
-            .where('hueco.id_detalle_hueco = :id', { id: idHueco })
-            .getOne();
 
-          if (!huecoNicho) {
-            throw new NotFoundException('Hueco Nicho no encontrado');
-          }
+          console.log(
+            `[INHUMACION UPDATE] Actualizando hueco existente: ${idHueco} a estado: "${saveInhumacion.estado}"`,
+          );
 
-          const huecoNichoActualizado = this.huecosNichoRepo.merge(huecoNicho, {
-            estado: 'Ocupado',
-            id_fallecido: saveInhumacion.id_fallecido,
-          });
-          savedHuecoNicho = await this.huecosNichoRepo.save(
-            huecoNichoActualizado,
+          savedHuecoNicho = await this.huecosNichosService.actualizarEstadoPorinhumacion(
+            idHueco,
+            saveInhumacion.estado,
+            saveInhumacion.id_fallecido?.id_persona,
           );
         } else {
+          // ADVERTENCIA: Si no tiene requisito asociado, es posible que el hueco fue asignado pero no registrado
+          console.warn(
+            `[INHUMACION UPDATE] ⚠️ Inhumación ${id} no tiene requisito_inhumacion asociado. 
+            Si esta inhumación fue creada, debería tener un hueco asignado. 
+            Verifica que se creó correctamente con un hueco en la base de datos.`,
+          );
+
           // Si no tiene requisito, busca huecos disponibles en el nicho y ocupa el primero
           const huecosDisponibles = (inhumacion.id_nicho?.huecos || []).filter(
             (h: any) => h.estado === 'Disponible',
           );
-          if (!huecosDisponibles.length) {
-            throw new InternalServerErrorException(
-              'No hay huecos disponibles en el nicho',
+          
+          if (huecosDisponibles.length > 0) {
+            const huecoAsignado = huecosDisponibles[0];
+
+            console.log(
+              `[INHUMACION UPDATE] Asignando nuevo hueco: ${huecoAsignado.id_detalle_hueco} a estado: "${saveInhumacion.estado}"`,
+            );
+
+            savedHuecoNicho = await this.huecosNichosService.actualizarEstadoPorinhumacion(
+              huecoAsignado.id_detalle_hueco,
+              saveInhumacion.estado,
+              saveInhumacion.id_fallecido?.id_persona,
+            );
+          } else {
+            console.warn(
+              `[INHUMACION UPDATE] ⚠️ No hay huecos disponibles para asignar. Inhumación: ${id}`,
             );
           }
-          const huecoAsignado = huecosDisponibles[0];
-          const huecoNichoActualizado = this.huecosNichoRepo.merge(
-            huecoAsignado,
-            {
-              estado: 'Ocupado',
-              id_fallecido: saveInhumacion.id_fallecido,
-            },
-          );
-          savedHuecoNicho = await this.huecosNichoRepo.save(
-            huecoNichoActualizado,
-          );
         }
 
-        // Actualizar persona a fallecido
-        if (inhumacion.id_fallecido) {
+        // Actualizar persona a fallecido solo si el estado es Realizada
+        if (inhumacion.id_fallecido && saveInhumacion.estado === 'Realizada') {
           inhumacion.id_fallecido.fallecido = true;
           inhumacion.id_fallecido.fecha_inhumacion =
             saveInhumacion.fecha_inhumacion;
@@ -301,7 +360,7 @@ export class InhumacionesService {
         };
       }
 
-      // Si no fue realizada, solo retorna la inhumación
+      // Si está en otro estado, solo retorna la inhumación
       const fallecido = await this.personaRepo.findOne({
         where: { id_persona: saveInhumacion.id_fallecido?.id_persona },
       });
