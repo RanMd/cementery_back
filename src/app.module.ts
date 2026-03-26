@@ -56,7 +56,7 @@ import { ReportsModule } from './reports/reports.module';
         HuecosNicho,
         Payment,
       ],
-      // ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
+      ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
       synchronize: true, // Solo para desarrollo, no usar en producción
     }),
     UserModule,
@@ -78,4 +78,4 @@ import { ReportsModule } from './reports/reports.module';
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule {}
+export class AppModule { }

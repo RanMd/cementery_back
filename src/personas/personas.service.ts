@@ -62,24 +62,29 @@ export class PersonasService {
   async create(createPersonaDto: CreatePersonaDto) {
     try {
       // Validar cédula o RUC
-      if (
-        !createPersonaDto.cedula ||
-        !this.validarCedula(createPersonaDto.cedula)
-      ) {
-        throw new BadRequestException('Cédula inválida');
+      // Si la cédula es "0000000000" no validar, sino validar normalmente
+      if (createPersonaDto.cedula !== '0000000000') {
+        if (
+          !createPersonaDto.cedula ||
+          !this.validarCedula(createPersonaDto.cedula)
+        ) {
+          throw new BadRequestException('Cédula inválida');
+        }
+        if (
+          createPersonaDto.cedula === 'RUC' &&
+          !this.validarRuc(createPersonaDto.cedula)
+        ) {
+          throw new BadRequestException('RUC inválido');
+        }
       }
-      if (
-        createPersonaDto.cedula === 'RUC' &&
-        !this.validarRuc(createPersonaDto.cedula)
-      ) {
-        throw new BadRequestException('RUC inválido');
-      }
-      // Verificar si ya existe una persona con la misma cédula
-      const existingPersona = await this.personaRepo.findOne({
-        where: { cedula: createPersonaDto.cedula },
-      });
-      if (existingPersona) {
-        throw new ConflictException('Ya existe una persona con esta cédula');
+      // Verificar si ya existe una persona con la misma cédula (solo si no es "0000000000")
+      if (createPersonaDto.cedula !== '0000000000') {
+        const existingPersona = await this.personaRepo.findOne({
+          where: { cedula: createPersonaDto.cedula },
+        });
+        if (existingPersona) {
+          throw new ConflictException('Ya existe una persona con esta cédula');
+        }
       }
       // Validar email
       if (
@@ -127,19 +132,14 @@ export class PersonasService {
           );
         }
       } else {
-        // Si NO es fallecido, los siguientes campos son obligatorios
-        if (
-          !createPersonaDto.direccion ||
-          !createPersonaDto.telefono ||
-          !createPersonaDto.correo
-        ) {
-          throw new BadRequestException(
-            'Para personas vivas, debe proporcionar dirección, teléfono y correo',
-          );
-        }
-        if (!this.validarEmail(createPersonaDto.correo)) {
-          throw new BadRequestException('Correo electrónico inválido');
-        }
+        // Si NO es fallecido, validar solo si se proporcionan datos opcionales
+        // Validar email solo si se proporciona
+        // if (
+        //   createPersonaDto.correo &&
+        //   !this.validarEmail(createPersonaDto.correo)
+        // ) {
+        //   throw new BadRequestException('Correo electrónico inválido');
+        // }
       }
 
       // Crear y guardar la nueva persona
@@ -235,16 +235,21 @@ export class PersonasService {
   async update(id: string, dto: UpdatePersonaDto) {
     try {
       // Validar cédula o RUC
-      if (!dto.cedula || !this.validarCedula(dto.cedula)) {
-        throw new BadRequestException('Cédula inválida');
+      // Si la cédula es "00000000" no validar, sino validar normalmente
+      if (dto.cedula !== '0000000000') {
+        if (!dto.cedula || !this.validarCedula(dto.cedula)) {
+          throw new BadRequestException('Cédula inválida');
+        }
       }
 
-      const duplicatedCedula = await this.personaRepo.findOne({
-        where: { cedula: dto.cedula },
-      });
-
-      if (duplicatedCedula && duplicatedCedula.id_persona !== id) {
-        throw new ConflictException('Ya existe una persona con esta cédula');
+      // Verificar duplicados solo si la cédula no es "00000000"
+      if (dto.cedula && dto.cedula !== '0000000000') {
+        const duplicatedCedula = await this.personaRepo.findOne({
+          where: { cedula: dto.cedula },
+        });
+        if (duplicatedCedula && duplicatedCedula.id_persona !== id) {
+          throw new ConflictException('Ya existe una persona con esta cédula');
+        }
       }
 
       const persona = await this.personaRepo.findOne({
@@ -286,19 +291,11 @@ export class PersonasService {
           );
         }
       } else {
-        // Si NO es fallecido, los siguientes campos son obligatorios
-        if (
-          (dto.direccion !== undefined && !dto.direccion) ||
-          (dto.telefono !== undefined && !dto.telefono) ||
-          (dto.correo !== undefined && !dto.correo)
-        ) {
-          throw new BadRequestException(
-            'Para personas vivas, debe proporcionar dirección, teléfono y correo',
-          );
-        }
-        if (dto.correo && !this.validarEmail(dto.correo)) {
-          throw new BadRequestException('Correo electrónico inválido');
-        }
+        // Si NO es fallecido, validar solo si se proporcionan datos opcionales
+        // Validar email solo si se proporciona
+        // if (dto.correo && !this.validarEmail(dto.correo)) {
+        //   throw new BadRequestException('Correo electrónico inválido');
+        // }
       }
 
       // Actualizar y guardar la persona
