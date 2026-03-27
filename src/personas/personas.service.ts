@@ -61,31 +61,27 @@ export class PersonasService {
    */
   async create(createPersonaDto: CreatePersonaDto) {
     try {
-      // Validar cédula o RUC
-      // Si la cédula es "0000000000" no validar, sino validar normalmente
-      if (createPersonaDto.cedula !== '0000000000') {
-        if (
-          !createPersonaDto.cedula ||
-          !this.validarCedula(createPersonaDto.cedula)
-        ) {
-          throw new BadRequestException('Cédula inválida');
-        }
-        if (
-          createPersonaDto.cedula === 'RUC' &&
-          !this.validarRuc(createPersonaDto.cedula)
-        ) {
-          throw new BadRequestException('RUC inválido');
-        }
-      }
-      // Verificar si ya existe una persona con la misma cédula (solo si no es "0000000000")
-      if (createPersonaDto.cedula !== '0000000000') {
-        const existingPersona = await this.personaRepo.findOne({
-          where: { cedula: createPersonaDto.cedula },
-        });
-        if (existingPersona) {
-          throw new ConflictException('Ya existe una persona con esta cédula');
-        }
-      }
+      // // Validar cédula o RUC
+      //   if (
+      //     !createPersonaDto.cedula ||
+      //     !this.validarCedula(createPersonaDto.cedula)
+      //   ) {
+      //     throw new BadRequestException('Cédula inválida');
+      //   }
+      //   if (
+      //     createPersonaDto.cedula === 'RUC' &&
+      //     !this.validarRuc(createPersonaDto.cedula)
+      //   ) {
+      //     throw new BadRequestException('RUC inválido');
+      //   }
+
+        // const existingPersona = await this.personaRepo.findOne({
+        //   where: { cedula: createPersonaDto.cedula },
+        // });
+        // if (existingPersona) {
+        //   throw new ConflictException('Ya existe una persona con esta cédula');
+        // }
+    
       // Validar email
       if (
         createPersonaDto.correo &&
@@ -235,22 +231,18 @@ export class PersonasService {
   async update(id: string, dto: UpdatePersonaDto) {
     try {
       // Validar cédula o RUC
-      // Si la cédula es "00000000" no validar, sino validar normalmente
-      if (dto.cedula !== '0000000000') {
-        if (!dto.cedula || !this.validarCedula(dto.cedula)) {
-          throw new BadRequestException('Cédula inválida');
-        }
-      }
+        // if (!dto.cedula || !this.validarCedula(dto.cedula)) {
+        //   throw new BadRequestException('Cédula inválida');
+        // }
 
       // Verificar duplicados solo si la cédula no es "00000000"
-      if (dto.cedula && dto.cedula !== '0000000000') {
-        const duplicatedCedula = await this.personaRepo.findOne({
-          where: { cedula: dto.cedula },
-        });
-        if (duplicatedCedula && duplicatedCedula.id_persona !== id) {
-          throw new ConflictException('Ya existe una persona con esta cédula');
-        }
-      }
+        // const duplicatedCedula = await this.personaRepo.findOne({
+        //   where: { cedula: dto.cedula },
+        // });
+        // if (duplicatedCedula && duplicatedCedula.id_persona !== id) {
+        //   throw new ConflictException('Ya existe una persona con esta cédula');
+        // }
+
 
       const persona = await this.personaRepo.findOne({
         where: { id_persona: id },
