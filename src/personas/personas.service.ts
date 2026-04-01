@@ -101,42 +101,42 @@ export class PersonasService {
       }
 
       // Validaciones según si es fallecido o no
-      if (createPersonaDto.fallecido) {
-        // Si es fallecido, los siguientes campos son obligatorios
-        if (
-          !createPersonaDto.fecha_defuncion ||
-          !createPersonaDto.fecha_nacimiento ||
-          !createPersonaDto.lugar_defuncion ||
-          !createPersonaDto.causa_defuncion ||
-          !createPersonaDto.nacionalidad
-        ) {
-          throw new BadRequestException(
-            'Para personas fallecidas, debe proporcionar fecha de defunción, fecha de nacimiento, lugar de defunción y causa de defunción, fecha de inhumación y nacionalidad',
-          );
-        }
-        // Validar fechas
-        if (new Date(createPersonaDto.fecha_nacimiento) >= new Date()) {
-          throw new BadRequestException(
-            'La fecha de nacimiento no puede ser futura',
-          );
-        }
-        const fechaNacimiento = new Date(createPersonaDto.fecha_nacimiento);
-        const fechaDefuncion = new Date(createPersonaDto.fecha_defuncion);
-        if (fechaDefuncion < fechaNacimiento) {
-          throw new BadRequestException(
-            'La fecha de defunción no puede ser anterior a la fecha de nacimiento',
-          );
-        }
-      } else {
-        // Si NO es fallecido, validar solo si se proporcionan datos opcionales
-        // Validar email solo si se proporciona
-        // if (
-        //   createPersonaDto.correo &&
-        //   !this.validarEmail(createPersonaDto.correo)
-        // ) {
-        //   throw new BadRequestException('Correo electrónico inválido');
-        // }
-      }
+      // if (createPersonaDto.fallecido) {
+      //   // Si es fallecido, los siguientes campos son obligatorios
+      //   if (
+      //     !createPersonaDto.fecha_defuncion ||
+      //     !createPersonaDto.fecha_nacimiento ||
+      //     !createPersonaDto.lugar_defuncion ||
+      //     !createPersonaDto.causa_defuncion ||
+      //     !createPersonaDto.nacionalidad
+      //   ) {
+      //     throw new BadRequestException(
+      //       'Para personas fallecidas, debe proporcionar fecha de defunción, fecha de nacimiento, lugar de defunción y causa de defunción, fecha de inhumación y nacionalidad',
+      //     );
+      //   }
+      //   // Validar fechas
+      //   if (new Date(createPersonaDto.fecha_nacimiento) >= new Date()) {
+      //     throw new BadRequestException(
+      //       'La fecha de nacimiento no puede ser futura',
+      //     );
+      //   }
+      //   const fechaNacimiento = new Date(createPersonaDto.fecha_nacimiento);
+      //   const fechaDefuncion = new Date(createPersonaDto.fecha_defuncion);
+      //   if (fechaDefuncion < fechaNacimiento) {
+      //     throw new BadRequestException(
+      //       'La fecha de defunción no puede ser anterior a la fecha de nacimiento',
+      //     );
+      //   }
+      // } else {
+      //   // Si NO es fallecido, validar solo si se proporcionan datos opcionales
+      //   // Validar email solo si se proporciona
+      //   // if (
+      //   //   createPersonaDto.correo &&
+      //   //   !this.validarEmail(createPersonaDto.correo)
+      //   // ) {
+      //   //   throw new BadRequestException('Correo electrónico inválido');
+      //   // }
+      // }
 
       // Crear y guardar la nueva persona
       const persona = this.personaRepo.create(createPersonaDto);
@@ -251,44 +251,44 @@ export class PersonasService {
         throw new NotFoundException('Persona not found');
       }
 
-      // No permitir cambiar de fallecido:true a fallecido:false
-      if (persona.fallecido === true && dto.fallecido === false) {
-        throw new BadRequestException(
-          'No se puede cambiar una persona fallecida a viva',
-        );
-      }
+      // // No permitir cambiar de fallecido:true a fallecido:false
+      // if (persona.fallecido === true && dto.fallecido === false) {
+      //   throw new BadRequestException(
+      //     'No se puede cambiar una persona fallecida a viva',
+      //   );
+      // }
 
-      // Validaciones si se actualiza a fallecido
-      if (dto.fallecido) {
-        if (
-          !dto.fecha_defuncion ||
-          !dto.fecha_nacimiento ||
-          !dto.lugar_defuncion ||
-          !dto.causa_defuncion
-        ) {
-          throw new BadRequestException(
-            'Para personas fallecidas, debe proporcionar fecha de defunción, fecha de nacimiento, lugar de defunción, causa de defunción y fecha de inhumación',
-          );
-        }
-        if (new Date(dto.fecha_nacimiento) >= new Date()) {
-          throw new BadRequestException(
-            'La fecha de nacimiento no puede ser futura',
-          );
-        }
-        const fechaNacimiento = new Date(dto.fecha_nacimiento);
-        const fechaDefuncion = new Date(dto.fecha_defuncion);
-        if (fechaDefuncion < fechaNacimiento) {
-          throw new BadRequestException(
-            'La fecha de defunción no puede ser anterior a la fecha de nacimiento',
-          );
-        }
-      } else {
-        // Si NO es fallecido, validar solo si se proporcionan datos opcionales
-        // Validar email solo si se proporciona
-        // if (dto.correo && !this.validarEmail(dto.correo)) {
-        //   throw new BadRequestException('Correo electrónico inválido');
-        // }
-      }
+      // // Validaciones si se actualiza a fallecido
+      // if (dto.fallecido) {
+      //   if (
+      //     !dto.fecha_defuncion ||
+      //     !dto.fecha_nacimiento ||
+      //     !dto.lugar_defuncion ||
+      //     !dto.causa_defuncion
+      //   ) {
+      //     throw new BadRequestException(
+      //       'Para personas fallecidas, debe proporcionar fecha de defunción, fecha de nacimiento, lugar de defunción, causa de defunción y fecha de inhumación',
+      //     );
+      //   }
+      //   if (new Date(dto.fecha_nacimiento) >= new Date()) {
+      //     throw new BadRequestException(
+      //       'La fecha de nacimiento no puede ser futura',
+      //     );
+      //   }
+      //   const fechaNacimiento = new Date(dto.fecha_nacimiento);
+      //   const fechaDefuncion = new Date(dto.fecha_defuncion);
+      //   if (fechaDefuncion < fechaNacimiento) {
+      //     throw new BadRequestException(
+      //       'La fecha de defunción no puede ser anterior a la fecha de nacimiento',
+      //     );
+      //   }
+      // } else {
+      //   // Si NO es fallecido, validar solo si se proporcionan datos opcionales
+      //   // Validar email solo si se proporciona
+      //   // if (dto.correo && !this.validarEmail(dto.correo)) {
+      //   //   throw new BadRequestException('Correo electrónico inválido');
+      //   // }
+      // }
 
       // Actualizar y guardar la persona
       this.personaRepo.merge(persona, dto);
