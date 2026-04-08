@@ -3,6 +3,8 @@ import { BloquesService } from './bloques.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Bloque } from './entities/bloque.entity';
 import { Cementerio } from 'src/cementerio/entities/cementerio.entity';
+import { Nicho } from 'src/nicho/entities/nicho.entity';
+import { HuecosNicho } from 'src/huecos-nichos/entities/huecos-nicho.entity';
 import { Repository } from 'typeorm';
 
 describe('BloquesService', () => {
@@ -28,6 +30,21 @@ describe('BloquesService', () => {
           provide: getRepositoryToken(Cementerio),
           useValue: {
             findOne: jest.fn(),
+          },
+        },
+        {
+          provide: getRepositoryToken(Nicho),
+          useValue: {
+            create: jest.fn(),
+            save: jest.fn(),
+            query: jest.fn(),
+          },
+        },
+        {
+          provide: getRepositoryToken(HuecosNicho),
+          useValue: {
+            create: jest.fn(),
+            save: jest.fn(),
           },
         },
       ],

@@ -85,6 +85,8 @@ export class BloquesService {
       bloque.numero_filas = createBloqueDto.numero_filas;
       bloque.numero_columnas = createBloqueDto.numero_columnas;
       bloque.tipo_bloque = createBloqueDto.tipo_bloque || 'Bloque'; // Por defecto 'Bloque'
+      bloque.reinicio_conteo = createBloqueDto.reinicio_conteo ?? false;
+      bloque.inicio_secuencia = bloque.reinicio_conteo ? 1 : undefined;
       // asignar la entidad Cementerio como relación
       bloque.cementerio = cementerio as any;
       try {
@@ -117,6 +119,44 @@ export class BloquesService {
 
       const savedBloque = await this.bloqueRepository.save(bloque);
 
+      // Si el bloque se crea con reseteo, inicia en 1; de lo contrario,
+      // continúa desde el último nicho de la serie vigente.
+      // La serie vigente inicia en el bloque más reciente con reinicio_conteo=true.
+      let numeroActual = 1;
+      if (!savedBloque.reinicio_conteo) {
+        const ultimoBloqueReset = await this.bloqueRepository.findOne({
+          where: {
+            id_cementerio: cementerio.id_cementerio,
+            reinicio_conteo: true,
+          },
+          order: { numero: 'DESC' },
+        });
+
+        const params: any[] = [cementerio.id_cementerio];
+        let filtroSerieVigente = '';
+        if (ultimoBloqueReset?.numero) {
+          params.push(ultimoBloqueReset.numero);
+          filtroSerieVigente =
+            'AND id_bloque IN (SELECT id_bloque FROM "Bloque" WHERE id_cementerio = $1 AND numero >= $2)';
+        }
+
+        const ultimoNichoResult = await this.nichoRepository.query(
+          `SELECT COALESCE(MAX(
+              CASE WHEN numero ~ '^[0-9]+$' THEN CAST(numero AS INTEGER) ELSE 0 END
+            ), 0) as max_numero
+           FROM nichos
+           WHERE id_cementerio = $1
+           ${filtroSerieVigente}`,
+          params,
+        );
+
+        numeroActual =
+          parseInt(ultimoNichoResult?.[0]?.max_numero || '0', 10) + 1;
+      }
+
+      savedBloque.inicio_secuencia = numeroActual;
+      await this.bloqueRepository.save(savedBloque);
+
       // Crear nichos automáticamente según filas y columnas
       // Ambos tipos (Bloque y Mausoleo) crean nichos DISPONIBLES con 1 hueco
       const nichos: Nicho[] = [];
@@ -129,6 +169,7 @@ export class BloquesService {
           nicho.id_cementerio = cementerio as any;
           nicho.fila = fila;
           nicho.columna = columna;
+          nicho.numero = numeroActual.toString();
           nicho.estado = 'Activo';
           nicho.estadoVenta = EstadoNicho.DISPONIBLE;
           nicho.num_huecos = 1;
@@ -137,6 +178,7 @@ export class BloquesService {
           nicho.fecha_adquisicion = fechaCreacion;
 
           nichos.push(nicho);
+          numeroActual++;
         }
       }
 
@@ -167,7 +209,7 @@ export class BloquesService {
         huecos_creados: savedHuecos.length,
         mensaje: mensajeTipo
       };
-    } catch (error) {
+    } catch (error: any) {
       if (error instanceof NotFoundException || error instanceof BadRequestException) {
         throw error;
       }
@@ -208,7 +250,7 @@ export class BloquesService {
         tipo_bloque: bloque.tipo_bloque || 'Bloque',
       }));
       return { bloques: bloquesConTipo };
-    } catch (error) {
+    } catch (error: any) {
       throw new InternalServerErrorException(
         'Error al obtener los bloques: ' + (error.message || error),
       );
@@ -233,7 +275,7 @@ export class BloquesService {
         tipo_bloque: bloque.tipo_bloque || 'Bloque',
       }));
       return { bloques: bloquesConTipo };
-    } catch (error) {
+    } catch (error: any) {
       throw new InternalServerErrorException(
         'Error al obtener los bloques del cementerio: ' + (error.message || error),
       );
@@ -260,9 +302,11 @@ export class BloquesService {
         bloque: {
           ...bloque,
           tipo_bloque: bloque.tipo_bloque || 'Bloque',
+          reinicio_conteo: bloque.reinicio_conteo ?? false,
+          inicio_secuencia: bloque.inicio_secuencia ?? null,
         }
       };
-    } catch (error) {
+    } catch (error: any) {
       if (error instanceof NotFoundException) {
         throw error;
       }
@@ -337,7 +381,7 @@ export class BloquesService {
         relations: ['cementerio'],
       });
       return { bloque: updatedBloque };
-    } catch (error) {
+    } catch (error: any) {
       if (error instanceof NotFoundException || error instanceof BadRequestException) {
         throw error;
       }
@@ -377,7 +421,7 @@ export class BloquesService {
       // Soft delete: cambiar estado a inactivo
       await this.bloqueRepository.update(id, { estado: 'Inactivo' });
       return { message: 'Bloque eliminado correctamente' };
-    } catch (error) {
+    } catch (error: any) {
       if (error instanceof NotFoundException || error instanceof BadRequestException) {
         throw error;
       }
@@ -400,7 +444,7 @@ export class BloquesService {
         relations: ['cementerio'],
       });
       return { bloques };
-    } catch (error) {
+    } catch (error: any) {
       throw new InternalServerErrorException(
         'Error al buscar bloques: ' + (error.message || error),
       );
@@ -441,6 +485,8 @@ export class BloquesService {
           numero_filas: bloque.numero_filas,
           numero_columnas: bloque.numero_columnas,
           descripcion: bloque.descripcion,
+          reinicio_conteo: bloque.reinicio_conteo ?? false,
+          inicio_secuencia: bloque.inicio_secuencia ?? null,
           cementerio: bloque.cementerio,
         },
         nichos: nichosActivos.map(nicho => ({
@@ -451,7 +497,7 @@ export class BloquesService {
         capacidad_total: bloque.numero_filas * bloque.numero_columnas,
         espacios_disponibles: (bloque.numero_filas * bloque.numero_columnas) - nichosActivos.length,
       };
-    } catch (error) {
+    } catch (error: any) {
       if (error instanceof NotFoundException) {
         throw error;
       }

@@ -22,6 +22,12 @@ export class Bloque {
   @Column({ type: 'int' })
   numero_columnas: number;
 
+  @Column({ type: 'boolean', default: false })
+  reinicio_conteo: boolean;
+
+  @Column({ type: 'int', nullable: true })
+  inicio_secuencia?: number;
+
   @Column({ type: 'varchar', length: 50, default: 'Activo' })
   estado: string;
 

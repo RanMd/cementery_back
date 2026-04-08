@@ -74,6 +74,8 @@ export class NichoService {
           id_bloque: bloqueDisponible.id_bloque,
           nombre: bloqueDisponible.nombre,
           numero: bloqueDisponible.numero,
+          reinicio_conteo: bloqueDisponible.reinicio_conteo ?? false,
+          inicio_secuencia: bloqueDisponible.inicio_secuencia ?? null,
         },
       };
     } catch (error) {
@@ -249,6 +251,8 @@ export class NichoService {
           id_bloque: nichoActualizado.id_bloque.id_bloque,
           nombre: nichoActualizado.id_bloque.nombre,
           numero: nichoActualizado.id_bloque.numero,
+          reinicio_conteo: nichoActualizado.id_bloque.reinicio_conteo ?? false,
+          inicio_secuencia: nichoActualizado.id_bloque.inicio_secuencia ?? null,
         },
         cementerio: {
           id_cementerio: nichoActualizado.id_cementerio.id_cementerio,

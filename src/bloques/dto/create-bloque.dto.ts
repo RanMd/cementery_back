@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsInt, IsOptional, IsUUID, Min, IsIn } from 'class-validator';
+import { IsNotEmpty, IsString, IsInt, IsOptional, IsUUID, Min, IsIn, IsBoolean } from 'class-validator';
 
 export class CreateBloqueDto {
   @IsNotEmpty()
@@ -27,4 +27,8 @@ export class CreateBloqueDto {
   @IsString()
   @IsIn(['Bloque', 'Mausoleo'])
   tipo_bloque?: string; // 'Bloque' (default) o 'Mausoleo'
+
+  @IsOptional()
+  @IsBoolean()
+  reinicio_conteo?: boolean;
 }
