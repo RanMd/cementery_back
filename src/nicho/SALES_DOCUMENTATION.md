@@ -227,9 +227,12 @@ Se registra el vínculo entre el cliente y el nicho:
 {
   "tipoDocumento": "Escritura",
   "numeroDocumento": "ESC-2024-001",
-  "razon": "Compra de nicho familiar"
+  "razon": "Compra de nicho familiar",
+  "fechaAdquisicion": "2024-10-10T00:00:00.000Z"
 }
 ```
+
+`fechaAdquisicion` es opcional. Si no se envía, el sistema usa la fecha y hora actual. Se permiten fechas anteriores, pero no fechas futuras.
 
 ## Endpoints Adicionales
 

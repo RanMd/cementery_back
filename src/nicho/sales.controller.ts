@@ -17,6 +17,7 @@ import { ReservarNichoDto } from './dto/reservar-nicho.dto';
 import { ReservarMausoleoDto } from './dto/reservar-mausoleo.dto';
 import { ConfirmarVentaNichoDto } from './dto/confirmar-venta-nicho.dto';
 import { RegistrarPropietarioMausoleoDto } from './dto/registrar-propietario-mausoleo.dto';
+import { RegistrarPropietarioNichoDto } from './dto/registrar-propietario-nicho.dto';
 import { EstadoNicho } from './enum/estadoNicho.enum';
 import { PaymentService } from 'src/payment/payment.service';
 import { Response } from 'express';
@@ -171,11 +172,7 @@ export class NicheSalesController {
   async registrarPropietarioNicho(
     @Param('idNicho') idNicho: string,
     @Param('idPersona') idPersona: string,
-    @Body() datos: {
-      tipoDocumento: string;
-      numeroDocumento: string;
-      razon?: string;
-    },
+    @Body() datos: RegistrarPropietarioNichoDto,
   ) {
     try {
       return await this.nicheSalesService.registrarPropietarioNicho(
@@ -184,6 +181,7 @@ export class NicheSalesController {
         datos.tipoDocumento,
         datos.numeroDocumento,
         datos.razon,
+        datos.fechaAdquisicion,
       );
     } catch (error) {
       throw new HttpException(
@@ -408,6 +406,7 @@ export class NicheSalesController {
         datos.tipoDocumento,
         datos.numeroDocumento,
         datos.razon || 'Compra de mausoleo',
+        datos.fechaAdquisicion,
       );
     } catch (error) {
       throw new HttpException(

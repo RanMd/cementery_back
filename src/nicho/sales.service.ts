@@ -48,6 +48,24 @@ export class NicheSalesService {
       .trim();
   }
 
+  private resolverFechaAdquisicion(fechaAdquisicion?: string): Date {
+    if (!fechaAdquisicion) {
+      return new Date();
+    }
+
+    const fecha = new Date(fechaAdquisicion);
+    if (Number.isNaN(fecha.getTime())) {
+      throw new BadRequestException('La fecha de adquisición no tiene un formato válido');
+    }
+
+    const ahora = new Date();
+    if (fecha.getTime() > ahora.getTime()) {
+      throw new BadRequestException('La fecha de adquisición no puede ser futura');
+    }
+
+    return fecha;
+  }
+
   /**
    * Reserva un nicho para un cliente y crea la orden de pago
    * Si el nicho pertenece a un mausoleo, reserva todos los nichos del bloque
@@ -400,6 +418,7 @@ async confirmarVentaNicho(confirmarVentaDto: ConfirmarVentaNichoDto) {
     tipoDocumento: string,
     numeroDocumento: string,
     razon: string = 'Compra de nicho',
+    fechaAdquisicion?: string,
   ) {
     try {
       // 1. Verificar que el nicho esté vendido y obtener información del bloque
@@ -471,13 +490,13 @@ async confirmarVentaNicho(confirmarVentaDto: ConfirmarVentaNichoDto) {
         tipo: string;
         activo: boolean;
       }> = [];
-      const fechaAdquisicion = new Date();
+      const fechaAdquisicionReal = this.resolverFechaAdquisicion(fechaAdquisicion);
 
       for (const nichoARegistrar of nichosARegistrar) {
         const propietario = await this.propietariosNichosService.create({
           id_persona: { id_persona: idPersona },
           id_nicho: { id_nicho: nichoARegistrar.id_nicho },
-          fecha_adquisicion: fechaAdquisicion,
+          fecha_adquisicion: fechaAdquisicionReal,
           tipo_documento: tipoDocumento,
           numero_documento: numeroDocumento,
           activo: true,
@@ -503,7 +522,7 @@ async confirmarVentaNicho(confirmarVentaDto: ConfirmarVentaNichoDto) {
           id: propietariosCreados[0].id,
           persona: idPersona,
           nicho: propietariosCreados[0].nicho,
-          fechaAdquisicion: fechaAdquisicion,
+          fechaAdquisicion: fechaAdquisicionReal,
           tipo: TipoPropietario.Dueño,
           activo: true,
         },
@@ -956,7 +975,7 @@ async confirmarVentaNicho(confirmarVentaDto: ConfirmarVentaNichoDto) {
         throw error;
       }
       throw new InternalServerErrorException(
-        `Error interno al reservar el mausoleo: ${error.message || error}`,
+        `Error interno al reservar el mausoleo: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
@@ -1112,7 +1131,7 @@ async confirmarVentaNicho(confirmarVentaDto: ConfirmarVentaNichoDto) {
         throw error;
       }
       throw new InternalServerErrorException(
-        `Error interno al confirmar la venta del mausoleo: ${error.message || error}`,
+        `Error interno al confirmar la venta del mausoleo: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
@@ -1133,6 +1152,7 @@ async confirmarVentaNicho(confirmarVentaDto: ConfirmarVentaNichoDto) {
     tipoDocumento: string,
     numeroDocumento: string,
     razon: string = 'Compra de mausoleo',
+    fechaAdquisicion?: string,
   ) {
     try {
       // Validación básica de entrada para evitar valores nulos en la BD
@@ -1207,13 +1227,13 @@ async confirmarVentaNicho(confirmarVentaDto: ConfirmarVentaNichoDto) {
         tipo: string;
         activo: boolean;
       }> = [];
-      const fechaAdquisicion = new Date();
+      const fechaAdquisicionReal = this.resolverFechaAdquisicion(fechaAdquisicion);
 
       for (const nicho of nichos) {
         const propietario = await this.propietariosNichosService.create({
           id_persona: { id_persona: idPersona },
           id_nicho: { id_nicho: nicho.id_nicho },
-          fecha_adquisicion: fechaAdquisicion,
+          fecha_adquisicion: fechaAdquisicionReal,
           tipo_documento: tipoDocumento,
           numero_documento: numeroDocumento,
           activo: true,
@@ -1242,7 +1262,7 @@ async confirmarVentaNicho(confirmarVentaDto: ConfirmarVentaNichoDto) {
           propietarios: propietariosCreados,
         },
         persona: idPersona,
-        fechaAdquisicion: fechaAdquisicion,
+        fechaAdquisicion: fechaAdquisicionReal,
         mensaje: `Propietario registrado exitosamente para ${propietariosCreados.length} nichos del mausoleo ${bloque.nombre}`,
       };
     } catch (error) {
@@ -1256,7 +1276,7 @@ async confirmarVentaNicho(confirmarVentaDto: ConfirmarVentaNichoDto) {
         throw error;
       }
       throw new InternalServerErrorException(
-        `Error interno al registrar el propietario del mausoleo: ${error.message || error}`,
+        `Error interno al registrar el propietario del mausoleo: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }

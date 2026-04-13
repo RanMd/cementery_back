@@ -11,7 +11,7 @@ import { Bloque } from './entities/bloque.entity';
 import { Cementerio } from 'src/cementerio/entities/cementerio.entity';
 import { Nicho } from 'src/nicho/entities/nicho.entity';
 import { HuecosNicho } from 'src/huecos-nichos/entities/huecos-nicho.entity';
-import { Like, Repository, Not } from 'typeorm';
+import { Like, Repository, Not, In } from 'typeorm';
 import { EstadoNicho } from 'src/nicho/enum/estadoNicho.enum';
 
 @Injectable()
@@ -27,6 +27,38 @@ export class BloquesService {
     private readonly huecosNichoRepository: Repository<HuecosNicho>,
   ) {
     console.log('BloquesService initialized');
+  }
+
+  private async obtenerInicioSecuenciaPorBloques(
+    bloques: Bloque[],
+  ): Promise<Record<string, number>> {
+    const idsBloques = bloques
+      .map((b) => b.id_bloque)
+      .filter((id) => !!id);
+
+    if (idsBloques.length === 0) {
+      return {};
+    }
+
+    const filas = await this.nichoRepository.query(
+      `SELECT id_bloque,
+              MIN(CASE WHEN numero ~ '^[0-9]+$' THEN CAST(numero AS INTEGER) END) AS min_numero
+         FROM nichos
+        WHERE id_bloque = ANY($1::uuid[])
+        GROUP BY id_bloque`,
+      [idsBloques],
+    );
+
+    const mapa: Record<string, number> = {};
+    for (const fila of filas) {
+      const idBloque = fila.id_bloque;
+      const minNumero = parseInt(fila.min_numero, 10);
+      if (idBloque && !isNaN(minNumero)) {
+        mapa[idBloque] = minNumero;
+      }
+    }
+
+    return mapa;
   }
 
   /**
@@ -78,6 +110,10 @@ export class BloquesService {
 
       // Crea y guarda el bloque — asignar campos explícitamente para evitar
       // que el DTO con la propiedad `id_cementerio` string quede dentro del objeto
+      const reinicioConteo =
+        createBloqueDto.reinicio_conteo === true ||
+        (createBloqueDto as any).reinicio_conteo === 'true';
+
       const bloque = this.bloqueRepository.create();
       bloque.nombre = createBloqueDto.nombre;
       bloque.descripcion = createBloqueDto.descripcion ?? undefined;
@@ -85,7 +121,7 @@ export class BloquesService {
       bloque.numero_filas = createBloqueDto.numero_filas;
       bloque.numero_columnas = createBloqueDto.numero_columnas;
       bloque.tipo_bloque = createBloqueDto.tipo_bloque || 'Bloque'; // Por defecto 'Bloque'
-      bloque.reinicio_conteo = createBloqueDto.reinicio_conteo ?? false;
+      bloque.reinicio_conteo = reinicioConteo;
       bloque.inicio_secuencia = bloque.reinicio_conteo ? 1 : undefined;
       // asignar la entidad Cementerio como relación
       bloque.cementerio = cementerio as any;
@@ -244,10 +280,16 @@ export class BloquesService {
         where: { estado: Not('Inactivo') }, // Solo bloques activos
         relations: ['cementerio'],
       });
+      const inicioPorBloque = await this.obtenerInicioSecuenciaPorBloques(bloques);
       // Incluir tipo_bloque en la respuesta
       const bloquesConTipo = bloques.map(bloque => ({
         ...bloque,
         tipo_bloque: bloque.tipo_bloque || 'Bloque',
+        inicio_secuencia:
+          bloque.inicio_secuencia ??
+          inicioPorBloque[bloque.id_bloque] ??
+          (bloque.reinicio_conteo ? 1 : null),
+        reinicio_conteo: bloque.reinicio_conteo ?? false,
       }));
       return { bloques: bloquesConTipo };
     } catch (error: any) {
@@ -269,10 +311,16 @@ export class BloquesService {
         },
         relations: ['cementerio'],
       });
+      const inicioPorBloque = await this.obtenerInicioSecuenciaPorBloques(bloques);
       // Incluir tipo_bloque en la respuesta
       const bloquesConTipo = bloques.map(bloque => ({
         ...bloque,
         tipo_bloque: bloque.tipo_bloque || 'Bloque',
+        inicio_secuencia:
+          bloque.inicio_secuencia ??
+          inicioPorBloque[bloque.id_bloque] ??
+          (bloque.reinicio_conteo ? 1 : null),
+        reinicio_conteo: bloque.reinicio_conteo ?? false,
       }));
       return { bloques: bloquesConTipo };
     } catch (error: any) {
@@ -297,13 +345,17 @@ export class BloquesService {
       if (!bloque) {
         throw new NotFoundException('Bloque no encontrado o inactivo');
       }
+      const inicioPorBloque = await this.obtenerInicioSecuenciaPorBloques([bloque]);
       // Incluir tipo_bloque en la respuesta
       return {
         bloque: {
           ...bloque,
           tipo_bloque: bloque.tipo_bloque || 'Bloque',
           reinicio_conteo: bloque.reinicio_conteo ?? false,
-          inicio_secuencia: bloque.inicio_secuencia ?? null,
+          inicio_secuencia:
+            bloque.inicio_secuencia ??
+            inicioPorBloque[bloque.id_bloque] ??
+            (bloque.reinicio_conteo ? 1 : null),
         }
       };
     } catch (error: any) {
@@ -331,6 +383,7 @@ export class BloquesService {
       if (!bloque) {
         throw new NotFoundException('Bloque no encontrado o inactivo');
       }
+      const inicioPorBloque = await this.obtenerInicioSecuenciaPorBloques([bloque]);
 
       let cementerio = bloque.cementerio;
 
@@ -474,6 +527,8 @@ export class BloquesService {
         throw new NotFoundException('Bloque no encontrado o inactivo');
       }
 
+      const inicioPorBloque = await this.obtenerInicioSecuenciaPorBloques([bloque]);
+
       // Filtrar solo nichos activos
       const nichosActivos = bloque.nichos.filter(n => n.estado === 'Activo');
 
@@ -486,7 +541,10 @@ export class BloquesService {
           numero_columnas: bloque.numero_columnas,
           descripcion: bloque.descripcion,
           reinicio_conteo: bloque.reinicio_conteo ?? false,
-          inicio_secuencia: bloque.inicio_secuencia ?? null,
+          inicio_secuencia:
+            bloque.inicio_secuencia ??
+            inicioPorBloque[bloque.id_bloque] ??
+            (bloque.reinicio_conteo ? 1 : null),
           cementerio: bloque.cementerio,
         },
         nichos: nichosActivos.map(nicho => ({
