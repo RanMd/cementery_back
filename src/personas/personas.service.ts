@@ -75,12 +75,12 @@ export class PersonasService {
       //     throw new BadRequestException('RUC inválido');
       //   }
 
-        // const existingPersona = await this.personaRepo.findOne({
-        //   where: { cedula: createPersonaDto.cedula },
-        // });
-        // if (existingPersona) {
-        //   throw new ConflictException('Ya existe una persona con esta cédula');
-        // }
+        const existingPersona = await this.personaRepo.findOne({
+          where: { cedula: createPersonaDto.cedula },
+        });
+        if (existingPersona) {
+          throw new ConflictException('Ya existe una persona con esta cédula');
+        }
     
       // Validar email
       if (
@@ -236,12 +236,12 @@ export class PersonasService {
         // }
 
       // Verificar duplicados solo si la cédula no es "00000000"
-        // const duplicatedCedula = await this.personaRepo.findOne({
-        //   where: { cedula: dto.cedula },
-        // });
-        // if (duplicatedCedula && duplicatedCedula.id_persona !== id) {
-        //   throw new ConflictException('Ya existe una persona con esta cédula');
-        // }
+        const duplicatedCedula = await this.personaRepo.findOne({
+          where: { cedula: dto.cedula },
+        });
+        if (duplicatedCedula && duplicatedCedula.id_persona !== id) {
+          throw new ConflictException('Ya existe una persona con esta cédula');
+        }
 
 
       const persona = await this.personaRepo.findOne({

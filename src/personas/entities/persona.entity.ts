@@ -17,7 +17,7 @@ export class Persona {
   @PrimaryGeneratedColumn('uuid')
   id_persona: string;
 
-  @Column({ type: 'varchar', length: 100, nullable: true }) cedula: string;
+  @Column({ type: 'varchar', length: 100, nullable: true, unique: true }) cedula: string;
   @Column({ type: 'varchar', length: 100 }) nombres: string;
   @Column({ type: 'varchar', length: 100 }) apellidos: string;
   @Column({ type: 'date', nullable: true }) fecha_nacimiento: Date;
