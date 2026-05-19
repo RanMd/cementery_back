@@ -4,14 +4,14 @@ import {
   InternalServerErrorException,
   BadRequestException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
+import { Repository, DataSource } from 'typeorm';
 import { Nicho } from 'src/nicho/entities/nicho.entity';
 import { Inhumacion } from 'src/inhumaciones/entities/inhumacion.entity';
+import { HuecosNicho } from 'src/huecos-nichos/entities/huecos-nicho.entity';
 import { CreateExhumacionDto } from './dto/create-exhumacion.dto';
 import { UpdateExhumacionDto } from './dto/update-exhumacion.dto';
 import { Exhumacion, EstadoExhumacion } from './entities/exhumacion.entity';
-import { EstadoNicho } from 'src/nicho/enum/estadoNicho.enum';
 
 @Injectable()
 export class ExhumacionService {
@@ -22,6 +22,8 @@ export class ExhumacionService {
     private readonly nichoRepository: Repository<Nicho>,
     @InjectRepository(Inhumacion)
     private readonly inhumacionRepository: Repository<Inhumacion>,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
   ) {}
 
   // Crear nueva exhumación (con archivos opcionales)
@@ -29,21 +31,25 @@ export class ExhumacionService {
     createDto: CreateExhumacionDto,
     archivos?: Express.Multer.File[],
   ) {
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
     try {
-      const nichoOriginal = await this.nichoRepository.findOne({
+      const nichoOriginal = await queryRunner.manager.findOne(Nicho, {
         where: { id_nicho: createDto.nicho_original_id },
       });
       if (!nichoOriginal)
         throw new NotFoundException('Nicho original no encontrado');
 
-      const inhumacion = await this.inhumacionRepository.findOne({
+      const inhumacion = await queryRunner.manager.findOne(Inhumacion, {
         where: { id_inhumacion: createDto.inhumacion_id },
+        relations: ['id_requisitos_inhumacion', 'id_requisitos_inhumacion.id_hueco_nicho'],
       });
       if (!inhumacion)
         throw new NotFoundException('Inhumación no encontrada');
 
-      //Validar si ya existe una exhumación previa para esta inhumación
-      const exhumacionExistente = await this.exhumacionRepository.findOne({
+      const exhumacionExistente = await queryRunner.manager.findOne(Exhumacion, {
         where: { inhumacion_id: createDto.inhumacion_id },
       });
 
@@ -56,36 +62,46 @@ export class ExhumacionService {
 
       const codigo = this.generarCodigoExhumacion();
 
-      const exhumacion = this.exhumacionRepository.create({
+      const exhumacion = queryRunner.manager.create(Exhumacion, {
         ...createDto,
-        archivos: archivos?.[0]?.buffer || null, // Guarda archivo real (primer archivo)
+        archivos: archivos?.[0]?.buffer || null,
         estado_pago: EstadoExhumacion.PENDIENTE,
         codigo,
         nichoOriginal,
         inhumacion,
       });
 
-            const nuevaExhumacion = await this.exhumacionRepository.save(exhumacion);
+      const nuevaExhumacion = await queryRunner.manager.save(exhumacion);
 
-      // Cambiar estado del nicho a DISPONIBLE y dejar observación
-      nichoOriginal.estadoVenta = EstadoNicho.DISPONIBLE;
+      // Liberar el hueco asociado a esta inhumación
+      const requisitos = inhumacion.id_requisitos_inhumacion;
+      if (requisitos?.id_hueco_nicho) {
+        const hueco = requisitos.id_hueco_nicho;
+        hueco.estado = 'Disponible';
+        hueco.id_fallecido = null as any;
+        await queryRunner.manager.save(hueco);
+      }
+
+      // Dejar observación en el nicho (sin cambiar estadoVenta)
       const observacionBase = nichoOriginal.observaciones
         ? `${nichoOriginal.observaciones} | `
         : '';
       nichoOriginal.observaciones = `${observacionBase}Liberado por exhumación (${new Date().toLocaleDateString()})`;
+      await queryRunner.manager.save(nichoOriginal);
 
-      await this.nichoRepository.save(nichoOriginal);
+      await queryRunner.commitTransaction();
 
-      // Devolver resultado completo
       return {
-        mensaje: 'Exhumación registrada y nicho liberado correctamente',
+        mensaje: 'Exhumación registrada y hueco liberado correctamente',
         exhumacion: nuevaExhumacion,
-        nicho_actualizado: nichoOriginal,
       };
     } catch (error) {
+      await queryRunner.rollbackTransaction();
       throw new InternalServerErrorException(
         'Error al crear la exhumación: ' + (error.message || error),
       );
+    } finally {
+      await queryRunner.release();
     }
   }
 
@@ -168,17 +184,26 @@ export class ExhumacionService {
   //  Eliminar una exhumación
   async remove(id: string) {
     const exhumacion = await this.findOne(id);
-    const nichoOriginal = exhumacion.nichoOriginal;
+    const inhumacionId = exhumacion.inhumacion?.id_inhumacion;
 
     await this.exhumacionRepository.remove(exhumacion);
 
-    // Revertir estado del nicho a VENDIDO si fue liberado por esta exhumación
-    if (nichoOriginal && nichoOriginal.estadoVenta === EstadoNicho.DISPONIBLE) {
-      nichoOriginal.estadoVenta = EstadoNicho.VENDIDO;
-      await this.nichoRepository.save(nichoOriginal);
+    // Revertir el hueco a Ocupado si la exhumación lo liberó
+    if (inhumacionId) {
+      const inhumacion = await this.inhumacionRepository.findOne({
+        where: { id_inhumacion: inhumacionId },
+        relations: ['id_requisitos_inhumacion', 'id_requisitos_inhumacion.id_hueco_nicho', 'id_fallecido'],
+      });
+
+      if (inhumacion?.id_requisitos_inhumacion?.id_hueco_nicho) {
+        const hueco = inhumacion.id_requisitos_inhumacion.id_hueco_nicho;
+        hueco.estado = 'Ocupado';
+        hueco.id_fallecido = inhumacion.id_fallecido;
+        await this.dataSource.manager.save(hueco);
+      }
     }
 
-    return { mensaje: 'Exhumación eliminada y nicho revertido a VENDIDO' };
+    return { mensaje: 'Exhumación eliminada y hueco revertido a Ocupado' };
   }
 
   //  Generar código único para exhumación

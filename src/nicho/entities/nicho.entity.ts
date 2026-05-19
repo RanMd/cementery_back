@@ -106,9 +106,6 @@ export class Nicho {
 
   @OneToMany(() => HuecosNicho, (hueco) => hueco.id_nicho)
   huecos: HuecosNicho[];
-  static estadoVenta: any;
-  static observaciones: any;
-
   @BeforeInsert()
   async setFechaCreacion() {
     this.fecha_creacion = new Date().toISOString();
