@@ -82,8 +82,6 @@ export class ExhumacionService {
         exhumacion: nuevaExhumacion,
         nicho_actualizado: nichoOriginal,
       };
-
-      return await this.exhumacionRepository.save(exhumacion);
     } catch (error) {
       throw new InternalServerErrorException(
         'Error al crear la exhumación: ' + (error.message || error),
@@ -170,7 +168,17 @@ export class ExhumacionService {
   //  Eliminar una exhumación
   async remove(id: string) {
     const exhumacion = await this.findOne(id);
-    return this.exhumacionRepository.remove(exhumacion);
+    const nichoOriginal = exhumacion.nichoOriginal;
+
+    await this.exhumacionRepository.remove(exhumacion);
+
+    // Revertir estado del nicho a VENDIDO si fue liberado por esta exhumación
+    if (nichoOriginal && nichoOriginal.estadoVenta === EstadoNicho.DISPONIBLE) {
+      nichoOriginal.estadoVenta = EstadoNicho.VENDIDO;
+      await this.nichoRepository.save(nichoOriginal);
+    }
+
+    return { mensaje: 'Exhumación eliminada y nicho revertido a VENDIDO' };
   }
 
   //  Generar código único para exhumación
